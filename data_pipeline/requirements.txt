@@ -1,7 +1,7 @@
 requests>=2.31
 pandas>=3.1.1
 # ingredient OCR (RapidOCR on onnxruntime, no torch). Keep this file ASCII-only: pip on Korean Windows reads it as cp949.
-rapidocr>=3.0
+rapidocr>=3.10.0
 onnxruntime>=1.32.0
 opencv-python-headless>=4.8
 rapidfuzz>=3.14.6
