@@ -27,10 +27,13 @@ from envdata.service import CSV_PATH, SEOUL_DISTRICTS, TABLE  # noqa: E402
 
 def collect(districts, start: date, end: date) -> pd.DataFrame:
     term = "3MONTH" if (date.today() - start).days > 28 else "MONTH"
+    print("기상청 일자료 수집 시작")
     weather = kma.fetch_asos_daily(start, end)
+    print(f"기상청 일자료 수집 완료: {len(weather)}일")
     frames = []
     for d in districts:
         try:
+            print(f"  {d}: 에어코리아 수집 시작 ({term})")
             daily = airkorea.daily_mean(airkorea.fetch_hourly(d, term))
         except Exception as e:  # 한 구가 실패해도 나머지는 저장
             print(f"  {d} 실패: {e}")
@@ -86,6 +89,8 @@ def main():
     df = collect(a.districts, start, end)
     print(f"결측: {df[['pm10', 'pm25', 'temp_avg', 'humid_avg']].isna().sum().to_dict()}")
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
+    print(f"PM 출처: {df['pm_source'].value_counts(dropna=False).to_dict()}")
+    print("Supabase 저장 시작" if url and key else "CSV 저장 시작")
     save_supabase(df, url, key) if url and key else save_csv(df)
 
 
