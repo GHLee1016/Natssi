@@ -1,5 +1,6 @@
 import os
 import time
+from urllib.parse import urlsplit
 
 import requests
 
@@ -14,36 +15,47 @@ def service_key() -> str:
     return key
 
 
+def request_error(e: requests.RequestException) -> str:
+    """요청 URL이나 인증키 없이 연결/시간 초과/응답 오류만 기록한다."""
+    if e.response is not None:
+        return f"{type(e).__name__} HTTP {e.response.status_code}"
+    reason = getattr(e.args[0], "reason", None) if e.args else None
+    return f"{type(e).__name__} / {type(reason).__name__}" if reason is not None else type(e).__name__
+
+
 def get_items(url: str, params: dict, timeout: int = 15) -> tuple[list[dict], int]:
     """data.go.kr JSON 응답에서 (items, totalCount)를 꺼낸다. 오류 코드면 예외."""
     key = service_key()
     params = {"serviceKey": key, **params}
-    for attempt in range(3):   # data.go.kr은 가끔 연결이 끊긴다 → 3번까지
+    endpoint = urlsplit(url).path
+    for attempt in range(3):
         try:
             r = requests.get(url, params=params, timeout=timeout)
             r.raise_for_status()
             break
         except requests.RequestException as e:
-            if attempt == 2:
-                # 예외 메시지의 URL에 키가 들어 있어 로그에 남지 않게 지운다
-                raise RuntimeError(f"요청 실패: {str(e).replace(key, '***')[:200]}") from None
+            detail = request_error(e)
+            print(f"API 요청 실패 ({attempt + 1}/3): {endpoint}: {detail}")
+            status = e.response.status_code if e.response is not None else None
+            if attempt == 2 or (status is not None and 400 <= status < 500 and status != 429):
+                raise RuntimeError(f"{endpoint}: {detail}") from None
             time.sleep(2 * (attempt + 1))
     try:
         data = r.json()
     except ValueError:
         # 키 오류 등은 JSON 대신 XML로 돌아오는 경우가 많다
-        raise RuntimeError(f"JSON이 아닌 응답: {r.text[:300]}")
+        raise RuntimeError(f"{endpoint}: JSON이 아닌 응답 (HTTP {r.status_code})") from None
 
     if "OpenAPI_ServiceResponse" in data:  # 키 미등록 등 게이트웨이 오류
         h = data["OpenAPI_ServiceResponse"].get("cmmMsgHeader", {})
-        raise RuntimeError(f"API 오류: {h.get('errMsg')} ({h.get('returnAuthMsg')})")
+        raise RuntimeError(f"{endpoint}: API 게이트웨이 오류 코드 {h.get('returnReasonCode', 'unknown')}")
     resp = data.get("response", data)
     header = resp.get("header", {})
     code = str(header.get("resultCode", "00"))
     if code not in ("00", "0"):
         if code == "03":  # NO_DATA
             return [], 0
-        raise RuntimeError(f"API 오류 {code}: {header.get('resultMsg')}")
+        raise RuntimeError(f"{endpoint}: API 오류 코드 {code}")
 
     body = resp.get("body", {})
     items = body.get("items", [])
