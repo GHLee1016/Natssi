@@ -1,0 +1,35 @@
+# 수동으로 API 응답 경로만 점검한다. 인증키/DB/저장소 쓰기 없음.
+name: env-network-check
+
+on:
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public API DNS and HTTPS
+        shell: bash
+        run: |
+          date -u
+          for host in apis.data.go.kr apihub.kma.go.kr; do
+            echo "DNS: $host"
+            getent ahosts "$host" || true
+          done
+          for attempt in 1 2; do
+            echo "Attempt $attempt"
+            for url in \
+              'https://apis.data.go.kr/1360000/AsosDalyInfoService/getWthrDataList' \
+              'https://apihub.kma.go.kr/api/typ01/url/kma_sfcdd3.php' \
+              'https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getMsrstnAcctoRltmMesureDnsty'; do
+              echo "$url"
+              rc=0
+              curl -sS -o /dev/null --connect-timeout 15 --max-time 25 \
+                -w 'HTTP=%{http_code} DNS=%{time_namelookup}s TCP=%{time_connect}s TLS=%{time_appconnect}s TOTAL=%{time_total}s REMOTE=%{remote_ip}\n' \
+                "$url" || rc=$?
+              echo "curl_exit=$rc"
+            done
+          done
