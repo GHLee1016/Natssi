@@ -11,8 +11,17 @@ on:
 permissions:
   contents: read             # 저장소는 읽기만(이 작업은 Supabase에만 쓴다)
 
+concurrency:
+  group: env-daily
+  cancel-in-progress: false
+
 jobs:
   update:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        source: [weather, air]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -24,7 +33,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests pandas
-      - run: python -u scripts/update_env.py      # 최근 30일을 다시 받아 덮어씀 (빠진 날도 메워짐)
+      - run: python -u scripts/update_env.py --source ${{ matrix.source }}  # 최근 30일을 다시 받아 덮어씀 (빠진 날도 메워짐)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
