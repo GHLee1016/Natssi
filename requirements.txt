@@ -1,6 +1,6 @@
 # Vercel 서버리스 함수가 설치하는 목록 (로컬 개발은 backend/requirements.txt)
 fastapi>=0.165.0
-pillow>=10
+pillow>=13.0.0
 python-multipart>=0.0.9
 httpx>=0.28.1
 rapidfuzz>=3.14.7
